@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMA NIGHT SHIFT</title>
+<meta name="claude:search" content="OMA NIGHT SHIFT: an arcade drift racer through Rotterdam at night in the browser for up to 8 friends, past the Timmerhuis, De Rotterdam and the Kunsthal. Pick a vehicle in a 3D garage, share a race link, get ready, watch the flyby and race 11 km to Rotterdam Centraal with drifting, nitro and fireworks at the finish. Similar to Need for Speed Underground or Burnout.">
+<style>
+:root{color-scheme:dark;--ink:#f4f1ea;--acc:#ff2d55;--panel:rgba(14,18,24,.72)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0e1218;color:var(--ink);font:15px/1.4 "Barlow",system-ui,sans-serif;overflow:hidden}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&family=Barlow+Condensed:wght@700;800&display=swap">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<style>
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 120%,#5a1430 0%,#0a0d16 62%);z-index:5}
+#loading .card{width:min(560px,90vw)}
+#loading h1{font:800 clamp(34px,6vw,52px)/1.05 "Barlow Condensed",sans-serif;margin:0 0 6px;letter-spacing:.5px}
+#loading h1 span{color:var(--acc)}
+#loading p{margin:0 0 18px;opacity:.85}
+.track{height:10px;background:#ffffff1f;border-radius:6px;overflow:hidden}
+#bar{height:100%;width:0;background:var(--acc);transition:width .2s}
+#status{margin-top:8px;font-size:13px;opacity:.75;min-height:1.4em}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:22px;font-size:14px}
+kbd{font:600 12px/1 "Barlow",sans-serif;background:#ffffff1a;border:1px solid #ffffff33;border-radius:5px;padding:4px 7px;margin-right:3px;display:inline-block}
+</style>
+<div id="loading"><div class="card">
+  <h1>OMA <span>NIGHT SHIFT</span></h1>
+  <p>Arcade night racing through Rotterdam: 10.9 km from Weena past the Timmerhuis, De Rotterdam and the Kunsthal, finishing at Rotterdam Centraal. Drift to fill your nitro, pass every checkpoint in order.</p>
+  <div class="track"><div id="bar"></div></div>
+  <div id="status">Starting</div>
+  <div class="keys">
+    <div><kbd>W</kbd><kbd>↑</kbd></div><div>Throttle</div>
+    <div><kbd>S</kbd><kbd>↓</kbd></div><div>Brake, hold to reverse</div>
+    <div><kbd>A</kbd><kbd>D</kbd></div><div>Steer</div>
+    <div><kbd>Space</kbd></div><div>Drift (handbrake), or tap the brake while steering; hold it when slow for a donut</div>
+    <div><kbd>Shift</kbd></div><div>Nitro</div>
+    <div><kbd>G</kbd></div><div>Garage: vehicle, class, paint, name</div>
+    <div><kbd>C</kbd> <kbd>M</kbd> <kbd>B</kbd></div><div>Camera · big map · glow</div>
+    <div><kbd>R</kbd> <kbd>Enter</kbd> <kbd>T</kbd></div><div>Back to last checkpoint · restart race · traction control</div>
+  </div>
+</div></div>
+
+<style>
+#hudwrap{position:fixed;inset:0;pointer-events:none;z-index:2}
+.dash{position:absolute;right:18px;bottom:18px;background:var(--panel);border-radius:14px;padding:12px 16px;width:200px;backdrop-filter:blur(6px)}
+#spd{font:800 52px/1 "Barlow Condensed",sans-serif}
+.dash small{opacity:.7;margin-left:4px}
+.row{display:flex;justify-content:space-between;align-items:baseline}
+#gear{font:800 30px/1 "Barlow Condensed",sans-serif;color:var(--acc)}
+.rpmt{height:6px;background:#ffffff22;border-radius:4px;margin-top:8px;overflow:hidden}
+#rpm{height:100%;width:0;background:#7fd1ff}#rpm.red{background:#ff5a3c}
+#tc{font-size:12px;margin-top:6px;opacity:.8}#tc.off{color:#ff8a6b}
+.nitrot{height:8px;background:#ffffff22;border-radius:4px;margin-top:8px;overflow:hidden}
+#nitro{height:100%;width:0;background:#28e6ff;box-shadow:0 0 8px #28e6ff}#nitro.on{background:#9ff6ff}
+.nlab{display:flex;justify-content:space-between;font-size:11px;letter-spacing:1px;opacity:.75;margin-top:6px}
+#drift{position:absolute;left:0;right:0;bottom:120px;text-align:center;font:800 34px/1 "Barlow Condensed",sans-serif;color:#28e6ff;text-shadow:0 0 18px #28e6ffaa,0 2px 8px #000}
+#surf{color:#ffd23f}
+#wrongway{position:absolute;top:34%;left:0;right:0;text-align:center;font:800 64px/1 "Barlow Condensed",sans-serif;color:#ffd23f;text-shadow:0 0 22px #ff2d55,0 2px 10px #000}
+#help select{font:600 14px "Barlow",sans-serif;background:#ffffff14;color:var(--ink);border:1px solid #ffffff33;border-radius:8px;padding:6px 8px;margin-left:6px}
+#plates{position:absolute;inset:0;overflow:hidden}
+.plate{position:absolute;left:0;top:0;font:600 13px Arial,sans-serif;color:#fff;background:#000a;border-bottom:2px solid #888;border-radius:4px;padding:1px 6px;white-space:nowrap;will-change:transform}
+#mphud{position:absolute;left:18px;top:86px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.mpbox{background:var(--panel);border-radius:12px;padding:8px 14px}.mpbox small{display:block;font-size:11px;letter-spacing:1px;opacity:.7}.mpbox span{font:800 28px/1 "Barlow Condensed",sans-serif}
+#mpend{font:800 22px "Barlow Condensed",sans-serif;color:#ffd23f;text-shadow:0 2px 8px #000}#mpwatch{font-size:14px;opacity:.85}
+#mplist{list-style:none;margin:0;padding:6px 10px;background:var(--panel);border-radius:10px;font-size:13px;min-width:160px}#mplist:empty{display:none}#mplist li.me{color:#ffd23f}#mplist i{font-style:normal;opacity:.7;margin-left:4px}
+#cinetitle{position:absolute;left:6vw;bottom:22vh;text-shadow:0 2px 16px #000}#cinetitle b{display:block;font:800 clamp(40px,7vw,84px)/1 "Barlow Condensed",sans-serif}#cinetitle small{font:600 20px "Barlow",sans-serif;color:var(--acc);letter-spacing:1px}
+#cinehint{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:14px;opacity:.75}
+#results{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,92vw);max-height:80vh;overflow:auto;background:rgba(10,13,20,.94);border:1px solid #ffffff22;border-radius:16px;padding:18px 22px;pointer-events:auto}
+#results h2{font:800 40px/1 "Barlow Condensed",sans-serif;margin:0 0 10px;color:var(--acc)}
+#restable{width:100%;border-collapse:collapse;font-size:15px}#restable th,#restable td{text-align:left;padding:6px 6px;border-bottom:1px solid #ffffff1a}#restable th{font-size:12px;opacity:.6;font-weight:600}#restable tr.me td{color:#ffd23f}
+.resbtns{display:flex;gap:10px;margin-top:14px}.resbtns button{font:800 20px "Barlow Condensed",sans-serif;letter-spacing:.5px;color:#fff;background:#ffffff1a;border:1px solid #ffffff33;border-radius:10px;padding:10px 20px;min-height:44px;cursor:pointer}
+#rematch{background:var(--acc);border-color:var(--acc)}#rematch.on{background:#20c060;border-color:#20c060}
+#resback{font-size:13px;opacity:.7;margin:10px 0 0}
+#tune{position:absolute;top:70px;right:14px;bottom:240px;width:330px;max-width:calc(100vw - 28px);overflow-y:auto;background:rgba(10,13,20,.9);border:1px solid #ffffff22;border-radius:14px;padding:10px 14px 14px;pointer-events:auto;font-size:13px;backdrop-filter:blur(6px)}
+#tune .thead{display:flex;justify-content:space-between;align-items:center;font:800 20px "Barlow Condensed",sans-serif}
+#tune .thead button{background:none;border:0;color:var(--ink);font-size:24px;cursor:pointer;min-width:44px;min-height:36px}
+#tunelive{font-size:12px;opacity:.75;margin-bottom:4px;white-space:pre-line}
+#tune h4{margin:12px 0 4px;font:800 15px "Barlow Condensed",sans-serif;letter-spacing:.5px;color:var(--acc)}
+.trow{display:grid;grid-template-columns:1fr 92px 62px;align-items:center;gap:6px;padding:2px 0}
+.trow input{width:100%;accent-color:var(--acc)}.trow b{font-weight:600;text-align:right;font-size:12px}
+.trow.changed span{color:#ffd23f}
+.tbtns{display:flex;gap:8px;margin-top:12px}.tbtns button{flex:1;font:600 13px "Barlow",sans-serif;color:var(--ink);background:#ffffff14;border:1px solid #ffffff33;border-radius:8px;padding:8px;min-height:40px;cursor:pointer}
+#tunetext{width:100%;margin-top:8px;background:#000;color:var(--ink);border:1px solid #ffffff33;border-radius:6px;font:12px monospace}
+.tnote{font-size:11px;opacity:.6;margin:8px 0 0}
+#mapwrap{position:absolute;left:18px;bottom:18px;border-radius:50%;overflow:hidden;width:200px;height:200px;border:3px solid #ffffff33;background:#191c20}
+#mapwrap.big{border-radius:14px;width:520px;height:520px;max-width:80vw;max-height:80vh}
+#map{width:100%;height:100%;display:block}
+.race{position:absolute;left:18px;top:14px;display:flex;gap:10px}.race div{background:var(--panel);border-radius:12px;padding:8px 14px;min-width:110px}.race small{display:block;font-size:11px;letter-spacing:1px;opacity:.7}.race span{font:800 28px/1 "Barlow Condensed",sans-serif}
+#big{position:absolute;top:28%;left:0;right:0;text-align:center;font:800 96px/1 "Barlow Condensed",sans-serif;color:var(--acc);text-shadow:0 0 24px #ff2d5599,0 2px 12px #000}#big small{font-size:34px;color:var(--ink)}#big .hint{font-size:20px;opacity:.8}
+#flash{position:absolute;top:18%;left:0;right:0;text-align:center;font:800 40px/1 "Barlow Condensed",sans-serif;text-shadow:0 2px 12px #000}
+.top{position:absolute;top:14px;right:14px;display:flex;gap:8px;pointer-events:auto}
+.top button{font:600 14px "Barlow",sans-serif;color:var(--ink);background:var(--panel);border:1px solid #ffffff2a;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+.top button:focus-visible{outline:2px solid var(--acc)}
+#help{position:absolute;top:70px;right:14px;background:var(--panel);border-radius:14px;padding:14px 16px;font-size:14px;pointer-events:auto;max-width:320px}
+#help h2{font:800 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 8px}
+</style>
+<div id="hudwrap" class="hide">
+  <div id="mapwrap"><canvas id="map" width="200" height="200"></canvas></div>
+  <div class="dash">
+    <div class="row"><div><span id="spd">0</span><small>km/h</small></div><div id="gear">1</div></div>
+    <div class="rpmt"><div id="rpm"></div></div>
+    <div class="nlab"><span>NITRO</span><span id="surf"></span></div>
+    <div class="nitrot"><div id="nitro"></div></div>
+    <div id="tc">Traction control</div>
+  </div>
+  <div class="top"><button id="snd" type="button">Sound on</button><button id="helpbtn" type="button">Help</button></div>
+  <div id="help" class="hide">
+    <h2>Controls</h2>
+    W / ↑ throttle · S / ↓ brake, hold when stopped to reverse · A D steer<br>
+    Space drift (or tap the brake while steering) · Space when stopped or slow: donut to turn round, A or D picks the side · Shift nitro · G garage<br>
+    C camera (chase, far, bonnet, top) · M big map · B glow on/off · R back to the last checkpoint · Enter restart · T traction control · F10 handling panel<br>
+    A gamepad works too: left stick, triggers, A for drift. Its full button layout comes later.<br><br>
+    Steer into a drift to tighten it, counter-steer to straighten out. In a drift, full throttle widens the angle and keeps speed, lifting off or braking tightens the line. Counter-steer hard while holding Space to flip into a drift the other way. Drifting slowly fills the nitro bar; a power-up fills it at once and comes back after 5 s. Press the throttle in the last half second before GO for a launch boost; earlier is a jump start.<br><br>
+    <label>Quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label> (pixel sharpness, glow and number of lights; set between races)<br>
+    <label><input type="checkbox" id="refl"> Wet-road reflections</label> (lamp reflections on the wet road; Medium and High)<br><br>
+    Race with friends: in the garage, Create race and send the link. Everyone picks a vehicle and presses READY; the host chooses the vehicle types and classes. The race starts when everyone is ready.<br><br>
+    Grass, gravel and pavers slow you down. Follow the neon chevrons and pass every checkpoint (cyan dot on the map) in order; the finish is in front of Rotterdam Centraal.
+  </div>
+  <div class="race"><div><small>TIME</small><span id="time">0:00.00</span></div><div><small>CHECKPOINT</small><span id="cp">0</span></div><div><small>BEST</small><span id="best">–</span></div></div>
+  <div id="drift" class="hide">DRIFT</div>
+  <div id="wrongway" class="hide">WRONG WAY</div>
+  <div id="plates"></div>
+  <div id="mphud" class="hide"><div class="mpbox"><small>POSITION</small><span id="mppos">–</span></div><div id="mpend"></div><div id="mpwatch"></div><ol id="mplist"></ol></div>
+  <div id="cinetitle" class="hide"><b></b><small></small></div>
+  <div id="cinehint" class="hide">Space: vote to skip the intro</div>
+  <div id="results" class="hide" role="dialog" aria-label="Results">
+    <h2>RESULTS</h2>
+    <table id="restable"></table>
+    <div class="resbtns"><button id="rematch" type="button">Rematch</button><button id="resleave" type="button">Leave race</button></div>
+    <p id="resback"></p>
+  </div>
+  <div id="tune" class="hide" role="dialog" aria-label="Handling tuning">
+    <div class="thead"><strong>Handling · F10</strong><button id="tuneclose" type="button" aria-label="Close">×</button></div>
+    <div id="tunelive"></div>
+    <div id="tunebody"></div>
+    <div class="tbtns"><button id="tunecopy" type="button">Copy values</button><button id="tunereset" type="button">Reset to defaults</button></div>
+    <textarea id="tunetext" class="hide" rows="3" readonly aria-label="Values to copy"></textarea>
+    <p class="tnote">Changes apply while you drive and are saved in this browser. Changed values are marked.</p>
+  </div>
+  <div id="big" class="hide"></div>
+  <div id="flash" class="hide"></div>
+</div>
+
+<style>
+#garage{position:fixed;inset:0;z-index:4;background:#070a12;display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+.gtopbar{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end;padding:14px 22px;background:#0b0f1a;border-bottom:1px solid #ffffff1c;box-shadow:0 6px 18px #0008;z-index:2}
+.gtopbar h2{font:800 30px/1 "Barlow Condensed",sans-serif;margin:0}.gtopbar h2 span{color:var(--acc)}
+.gname label,#gticks small,.gpaint small{display:block;font-size:11px;letter-spacing:1px;opacity:.7;text-transform:uppercase;margin-bottom:4px}
+#gname{font:600 16px "Barlow",sans-serif;background:#ffffff14;border:1px solid #ffffff33;color:var(--ink);border-radius:8px;padding:8px 10px;width:180px}
+#gticks{display:flex;gap:18px;flex-wrap:wrap}#gticks label{margin-right:9px;cursor:pointer;white-space:nowrap}
+#grace{margin-left:auto;font:800 22px "Barlow Condensed",sans-serif;letter-spacing:1px;color:#fff;background:var(--acc);border:0;border-radius:10px;padding:10px 30px;min-height:44px;cursor:pointer}
+.gbody{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);min-height:0}
+#glist{overflow-y:auto;scroll-snap-type:y proximity;padding:0 12px 24px 16px;border-right:1px solid #ffffff14;scrollbar-width:thin}
+#glist h3{position:sticky;top:0;z-index:1;margin:0;padding:12px 2px 8px;background:#070a12;font:800 20px/1 "Barlow Condensed",sans-serif;letter-spacing:.5px}
+.gcard{display:block;width:100%;text-align:left;font:14px "Barlow",sans-serif;color:var(--ink);background:#111622;border:1px solid #ffffff1c;border-radius:12px;padding:8px 10px 10px;margin-bottom:10px;cursor:pointer;scroll-snap-align:start}
+.gcard img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;margin-bottom:6px;background:#0b0f18}
+.gcard strong{display:block;font-size:15px}.gcard em{font-style:normal;font-size:12px;opacity:.7}
+.gcard.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.gcard[disabled]{opacity:.3;cursor:not-allowed}
+.gcard:focus-visible,#grace:focus-visible,.sw:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.gbar{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:6px;font-size:11px;opacity:.85;margin-top:4px}
+.gbar i{height:5px;background:#ffffff22;border-radius:3px;overflow:hidden}.gbar b{display:block;height:100%;background:#7fd1ff}
+.gview{position:relative;min-height:0;overflow:hidden}
+#gcanvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}#gcanvas:active{cursor:grabbing}
+.ginfo{position:absolute;left:24px;top:18px;pointer-events:none;text-shadow:0 2px 10px #000}
+#gvname{font:800 clamp(30px,4vw,48px)/1 "Barlow Condensed",sans-serif;margin:0}
+#gsel{opacity:.8;margin-top:4px}
+#gbars{width:260px;margin-top:10px}
+.ghint{position:absolute;right:24px;bottom:120px;font-size:13px;opacity:.6;pointer-events:none}
+#gplayers{position:absolute;right:20px;top:18px;width:min(380px,calc(100% - 40px));max-height:calc(100% - 170px);overflow:auto;background:#0b0f1ae6;border:1px solid #ffffff22;border-radius:14px;padding:12px 14px}
+#gplayers h4{margin:0 0 8px;font:800 20px/1.1 "Barlow Condensed",sans-serif}
+.lrow{display:flex;gap:8px;flex-wrap:wrap}.lrow button{font:600 14px "Barlow",sans-serif;color:#fff;background:#ffffff1a;border:1px solid #ffffff33;border-radius:9px;padding:8px 12px;min-height:40px;cursor:pointer}
+#lcreate{background:var(--acc);border-color:var(--acc)}
+#lcode{flex:1;min-width:110px;font:600 16px "Barlow",sans-serif;background:#ffffff14;border:1px solid #ffffff33;color:var(--ink);border-radius:9px;padding:8px 10px}
+.lnote{font-size:12px;opacity:.7;margin:8px 0 0}
+.lbadge{font:600 11px "Barlow",sans-serif;background:#ffffff1f;border-radius:6px;padding:2px 6px;vertical-align:middle}
+.lplayers{list-style:none;margin:10px 0 0;padding:0}.lplayers li{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto 28px;grid-template-areas:"d n r p k" "d v v v k";gap:0 8px;align-items:center;padding:6px 0;border-top:1px solid #ffffff14}
+.lplayers .ldot{grid-area:d;width:10px;height:10px;border-radius:50%}.lplayers b{grid-area:n;font-weight:600}.lplayers em{grid-area:v;font-style:normal;font-size:12px;opacity:.65}
+.lready{grid-area:r;font-size:12px;opacity:.6}.lready.on{color:#7dff9a;opacity:1}.lping{grid-area:p;font-size:12px;opacity:.6}
+.lkick{grid-area:k;background:none;border:0;color:var(--ink);font-size:20px;cursor:pointer;min-height:32px}
+#grace.on{background:#20c060}
+#gload{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);font:700 18px "Barlow",sans-serif;opacity:.8;pointer-events:none}
+.gpaint{position:absolute;left:24px;right:24px;bottom:18px;display:flex;flex-wrap:wrap;gap:12px 40px;background:#0b0f1ad9;border:1px solid #ffffff1c;border-radius:14px;padding:12px 16px;backdrop-filter:blur(6px)}
+.gpaint .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid #ffffff44;cursor:pointer;padding:0}.sw.sel{outline:3px solid #fff;outline-offset:2px}
+.swc{font-size:13px;opacity:.85;margin-left:6px;display:flex;align-items:center;gap:6px}
+.swc input{width:40px;height:30px;border:0;background:none;padding:0;cursor:pointer}
+@media (max-width:760px){.gbody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 220px}#glist{order:2;border-right:0;border-top:1px solid #ffffff14}.gview{min-height:300px}#gbars{display:none}}
+</style>
+<div id="garage" class="hide" role="dialog" aria-label="Garage">
+  <header class="gtopbar">
+    <h2>GARAGE <span>· OMA NIGHT SHIFT</span></h2>
+    <div class="gname"><label for="gname">Name</label><input id="gname" maxlength="20" autocomplete="off"></div>
+    <div id="gticks"></div>
+    <button id="grace" type="button">RACE</button>
+  </header>
+  <div class="gbody">
+    <nav id="glist" aria-label="Vehicles"></nav>
+    <section class="gview" aria-label="Vehicle viewer">
+      <canvas id="gcanvas"></canvas>
+      <div class="ginfo"><h3 id="gvname"></h3><div id="gsel"></div><div id="gbars"></div></div>
+      <div class="ghint">Drag to spin · scroll to zoom · ↑ ↓ to browse</div>
+      <div id="gplayers" aria-label="Race with friends"></div>
+      <div id="gload" class="hide">Loading model…</div>
+      <div class="gpaint">
+        <div><small>Body colour</small><div class="row" id="gcols"></div></div>
+        <div><small>Neon colour</small><div class="row" id="gneon"></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+<script type="module">
+import('./game.js').catch((e) => {
+  const s = document.getElementById('status');
+  s.textContent = 'Could not start: ' + (e && e.message ? e.message : e);
+  s.style.color = '#ff8a6b';
+});
+</script>
+</body>
+</html>
